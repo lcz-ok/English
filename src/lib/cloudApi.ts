@@ -11,11 +11,16 @@ export interface CloudSyncPayload {
 
 const CLOUD_TIMEOUT_MS = 4000;
 
+// Absolute sync API base for deployments where the frontend is hosted
+// statically (e.g. GitHub Pages) and the API lives on another origin.
+// Empty string keeps same-origin requests (bundled/static+API server).
+const API_BASE = (import.meta.env.VITE_API_BASE || "").replace(/\/+$/, "");
+
 async function fetchJson<T>(url: string, init?: RequestInit): Promise<T | null> {
   try {
     const ctrl = new AbortController();
     const t = setTimeout(() => ctrl.abort(), CLOUD_TIMEOUT_MS);
-    const resp = await fetch(url, { ...init, signal: ctrl.signal });
+    const resp = await fetch(`${API_BASE}${url}`, { ...init, signal: ctrl.signal });
     clearTimeout(t);
     if (!resp.ok) return null;
     const body = (await resp.json()) as { ok?: boolean; data?: T };
