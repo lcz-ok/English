@@ -42,14 +42,13 @@
     }
   },
   "_docs_domains": {
-    "note": "生产部署后在 Vercel 面板 → Domains 添加 https://www.lgg.com，并按提示把域名的 CNAME 指向 cname.vercel-dns.com",
+    "note": "生产部署后在 Vercel 面板 → Domains 添加 https://lczl.de5.net，并按提示把域名的 CNAME 指向 cname.vercel-dns.com",
     "vercel_domains_to_add": [
-      "www.lgg.com",
-      "lgg.com"
+      "lczl.de5.net"
     ],
-    "if_you_do_not_own_lgg.com_use_free_domain_instead": [
+    "fallback_urls": [
       "https://linguaverse-lcz.vercel.app",
-      "https://lcz-ok.github.io/English"
+      "https://lcz-ok.github.io/English/"
     ]
   }
 }
