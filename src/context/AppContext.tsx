@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import type { LangCode, UserStats } from "../data/types";
 import { ACHIEVEMENTS } from "../data/achievements";
 import { COURSES } from "../data/courses";
-import { load, save, remove, STORAGE_KEYS, hashPassword, uid } from "../lib/storage";
+import { load, save, remove, STORAGE_KEYS, hashPassword, uid, setCloudSyncReady } from "../lib/storage";
 import { cloudPullAll } from "../lib/cloudApi";
 import { buildPersonalizedPath } from "../lib/recommend";
 import type { LearningPath } from "../lib/recommend";
@@ -205,17 +205,26 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => save(STORAGE_KEYS.currentUser, userId), [userId]);
   useEffect(() => save(STORAGE_KEYS.progress, allProgress), [allProgress]);
 
-  // 启动时从云端拉取用户和进度（跨设备同步核心）
-  // 策略：localStorage 先渲染（秒开），云端返回后做并集合并，云版本优先
+  // localStorage 先渲染；首次云端拉取成功后才允许上传，避免新设备的
+  // 空数据覆盖云端。之后每 30 秒同步一次，手机与网站使用同一数据源。
   useEffect(() => {
     let cancelled = false;
-    (async () => {
+    let syncing = false;
+
+    const sync = async () => {
+      if (syncing) return;
+      syncing = true;
       const remote = await cloudPullAll();
-      if (!remote || cancelled) return;
+      syncing = false;
+      if (cancelled) return;
+      if (!remote) {
+        setCloudSyncReady(false);
+        return;
+      }
+
       const cloudUsers = Array.isArray(remote.users) ? remote.users : [];
       const cloudProgress = remote.progress && typeof remote.progress === "object" ? remote.progress : {};
 
-      // --- merge users: union by email; cloud wins on conflict ---
       setUsers((prevLocal) => {
         const byEmail = new Map<string, User>();
         for (const u of prevLocal) byEmail.set(u.email.toLowerCase(), u);
@@ -223,25 +232,30 @@ export function AppProvider({ children }: { children: ReactNode }) {
           if (!u || !u.email) continue;
           byEmail.set(u.email.toLowerCase(), u as User);
         }
-        const merged = Array.from(byEmail.values());
-        return ensureBuiltinAccounts(merged);
+        const merged = ensureBuiltinAccounts(Array.from(byEmail.values()));
+        return JSON.stringify(merged) === JSON.stringify(prevLocal) ? prevLocal : merged;
       });
 
-      // --- merge progress: cloud shallow-spread over local per userId ---
       setAllProgress((prevLocal) => {
         const next: Record<string, Progress> = { ...prevLocal };
         for (const [uidKey, p] of Object.entries(cloudProgress)) {
           if (!p) continue;
           next[uidKey] = { ...(prevLocal[uidKey] ?? emptyProgress(uidKey)), ...(p as Progress) };
         }
-        // seed empty progress for built-in accounts if missing
         if (!next["admin"]) next["admin"] = emptyProgress("admin");
         if (!next["guest"]) next["guest"] = emptyProgress("guest");
-        return next;
+        return JSON.stringify(next) === JSON.stringify(prevLocal) ? prevLocal : next;
       });
-    })();
+
+      setCloudSyncReady(true);
+    };
+
+    void sync();
+    const timer = window.setInterval(sync, 30000);
     return () => {
       cancelled = true;
+      window.clearInterval(timer);
+      setCloudSyncReady(false);
     };
   }, []);
 

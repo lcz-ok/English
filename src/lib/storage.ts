@@ -32,15 +32,24 @@ export function load<T>(key: string, fallback: T): T {
   }
 }
 
-// 同步保存到 localStorage，并 fire-and-forget 同步到云端
+// 同步保存到 localStorage，并在云端首次拉取完成后推送共享数据。
+// currentUser / remember 属于单台设备的登录状态，不应覆盖其他设备。
+let cloudSyncReady = false;
+const CLOUD_SYNC_KEYS = new Set<string>([STORAGE_KEYS.users, STORAGE_KEYS.progress, STORAGE_KEYS.posts]);
+
+export function setCloudSyncReady(ready: boolean): void {
+  cloudSyncReady = ready;
+}
+
 export function save<T>(key: string, value: T): void {
   try {
     localStorage.setItem(key, JSON.stringify(value));
   } catch {
     // ignore quota errors
   }
-  // 后台异步推送到云端（不阻塞 UI，失败静默）
-  void cloudPushKey(cloudKey(key), value).catch(() => {});
+  if (cloudSyncReady && CLOUD_SYNC_KEYS.has(key)) {
+    void cloudPushKey(cloudKey(key), value).catch(() => {});
+  }
 }
 
 export function remove(key: string): void {
