@@ -1,0 +1,41 @@
+{
+  "name": "linguaverse-desktop",
+  "productName": "LinguaVerse",
+  "version": "2.0.0",
+  "description": "LinguaVerse 沉浸式多语种学习平台 桌面版",
+  "main": "main.cjs",
+  "author": "LinguaVerse",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist:win": "electron-builder --win portable --publish never",
+    "dist:linux": "electron-builder --linux AppImage --publish never"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.linguaverse.desktop",
+    "productName": "LinguaVerse",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "main.cjs",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        "portable"
+      ]
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "category": "Education"
+    }
+  }
+}

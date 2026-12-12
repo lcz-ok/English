@@ -1,0 +1,130 @@
+name: Build and Release 2.0
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+env:
+  VITE_API_BASE: https://37nfqdtoa74t6oe3rhy.traesite.cn
+
+jobs:
+  android:
+    name: Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Build web app
+        run: npm run build
+
+      - name: Sync Capacitor Android
+        run: npx cap sync android
+
+      - name: Build signed APK
+        run: |
+          chmod +x android/gradlew
+          cd android
+          ./gradlew assembleRelease --no-daemon
+
+      - name: Rename APK
+        run: cp android/app/build/outputs/apk/release/app-release.apk LinguaVerse-2.0.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-apk
+          path: LinguaVerse-2.0.apk
+          if-no-files-found: error
+
+  desktop-windows:
+    name: Desktop (Windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install dependencies
+        working-directory: desktop
+        run: npm install
+
+      - name: Package portable exe
+        working-directory: desktop
+        run: npx electron-builder --win portable --publish never
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-windows
+          path: desktop/release/*.exe
+          if-no-files-found: error
+
+  desktop-linux:
+    name: Desktop (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install dependencies
+        working-directory: desktop
+        run: npm install
+
+      - name: Package AppImage
+        working-directory: desktop
+        run: npx electron-builder --linux AppImage --publish never
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-linux
+          path: desktop/release/*.AppImage
+          if-no-files-found: error
+
+  release:
+    name: Publish release
+    needs: [android, desktop-windows, desktop-linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist-assets
+          merge-multiple: true
+
+      - name: List assets
+        run: ls -lh dist-assets
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v2.0
+          name: LinguaVerse 2.0
+          body: |
+            LinguaVerse 2.0 全端发布。
+
+            - 手机端：LinguaVerse-2.0.apk
+            - 电脑端：LinguaVerse 2.0.0.exe（Windows 便携版）、AppImage（Linux）
+            - 网页端：https://lczl.de5.net
+
+            三端共用同一账号体系，注册信息、学习进度与社区内容统一保存在云端，
+            任一端登录即可看到同一份数据，管理员可在网页/应用内管理全部用户。
+          files: dist-assets/*
+          fail_on_unmatched_files: true
